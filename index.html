@@ -333,7 +333,7 @@
     </div>
 
     <!-- =========================================================
-         أزرار التحكم العائمة (الموسيقى والمشاركة)
+         أزرار التحكم العائمة (الموسيقى، التمرير التلقائي، والمشاركة)
     ========================================================= -->
     <div id="floating-controls" class="fixed top-4 left-4 z-30 flex items-center gap-2.5 opacity-0 pointer-events-none transition-opacity duration-700">
         <!-- زر الصوت / الموسيقى الهادئة -->
@@ -347,6 +347,19 @@
             <svg id="icon-sound-off" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
                 <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+            </svg>
+        </button>
+
+        <!-- زر تشغيل / إيقاف التمرير التلقائي -->
+        <button id="autoscroll-toggle-btn" type="button" title="تشغيل أو إيقاف التمرير التلقائي"
+                class="w-11 h-11 rounded-full glass-burgundy flex items-center justify-center text-gold-300 hover:text-parchment-50 hover:border-gold-300 transition-all active:scale-95 cursor-pointer shadow-lg">
+            <!-- أيقونة إيقاف التمرير (تظهر أثناء عمل التمرير التلقائي) -->
+            <svg id="icon-scroll-pause" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6"/>
+            </svg>
+            <!-- أيقونة تشغيل التمرير التلقائي -->
+            <svg id="icon-scroll-play" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 13l-7 7-7-7m14-8l-7 7-7-7"/>
             </svg>
         </button>
 
@@ -853,6 +866,9 @@
             const iconSoundOn = document.getElementById('icon-sound-on');
             const iconSoundOff = document.getElementById('icon-sound-off');
             const weddingSong = document.getElementById('wedding-song');
+            const autoScrollToggleBtn = document.getElementById('autoscroll-toggle-btn');
+            const iconScrollPause = document.getElementById('icon-scroll-pause');
+            const iconScrollPlay = document.getElementById('icon-scroll-play');
             const shareBtn = document.getElementById('share-btn');
             const copyAddressBtn = document.getElementById('copy-address-btn');
             const addCalendarBtn = document.getElementById('add-calendar-btn');
@@ -956,6 +972,120 @@
             });
 
             // ===== 5. فتح وإغلاق غلاف الدعوة (الظرف المختوم بالشمع) =====
+            // ===== 5أ. نظام التمرير التلقائي السلس مع دعم التمرير اليدوي =====
+            let isAutoScrolling = false;
+            let autoScrollRafId = null;
+            let autoScrollDelayTimer = null;
+            let lastScrollFrameTime = 0;
+            let exactScrollY = 0;
+            const AUTO_SCROLL_SPEED = 45; // بكسل في الثانية (سرعة هادئة ومريحة للقراءة)
+
+            function updateAutoScrollUI() {
+                if (!iconScrollPause || !iconScrollPlay || !autoScrollToggleBtn) return;
+                if (isAutoScrolling) {
+                    iconScrollPause.classList.remove('hidden');
+                    iconScrollPlay.classList.add('hidden');
+                    autoScrollToggleBtn.classList.add('ring-2', 'ring-gold-400/70');
+                } else {
+                    iconScrollPause.classList.add('hidden');
+                    iconScrollPlay.classList.remove('hidden');
+                    autoScrollToggleBtn.classList.remove('ring-2', 'ring-gold-400/70');
+                }
+            }
+
+            function stopAutoScroll() {
+                clearTimeout(autoScrollDelayTimer);
+                autoScrollDelayTimer = null;
+                if (autoScrollRafId) {
+                    cancelAnimationFrame(autoScrollRafId);
+                    autoScrollRafId = null;
+                }
+                isAutoScrolling = false;
+                document.documentElement.style.scrollBehavior = '';
+                updateAutoScrollUI();
+            }
+
+            function autoScrollStep(timestamp) {
+                if (!isAutoScrolling) return;
+
+                if (!lastScrollFrameTime) {
+                    lastScrollFrameTime = timestamp;
+                    exactScrollY = window.scrollY;
+                }
+
+                const deltaSeconds = Math.min((timestamp - lastScrollFrameTime) / 1000, 0.1);
+                lastScrollFrameTime = timestamp;
+
+                const maxScrollY = document.documentElement.scrollHeight - window.innerHeight;
+                if (exactScrollY >= maxScrollY - 2) {
+                    stopAutoScroll();
+                    return;
+                }
+
+                exactScrollY = Math.min(exactScrollY + AUTO_SCROLL_SPEED * deltaSeconds, maxScrollY);
+                window.scrollTo(0, exactScrollY);
+                autoScrollRafId = requestAnimationFrame(autoScrollStep);
+            }
+
+            function startAutoScroll(delayMs = 0) {
+                stopAutoScroll();
+                const begin = () => {
+                    const maxScrollY = document.documentElement.scrollHeight - window.innerHeight;
+                    // إذا كان المستخدم في أسفل الصفحة وضغط زر التشغيل، يعود لأعلى الصفحة ليبدأ التمرير
+                    if (window.scrollY >= maxScrollY - 10) {
+                        window.scrollTo(0, 0);
+                    }
+                    isAutoScrolling = true;
+                    lastScrollFrameTime = 0;
+                    exactScrollY = window.scrollY;
+                    // تعطيل التمرير السلس في CSS مؤقتاً لمنع التقطيع مع requestAnimationFrame
+                    document.documentElement.style.scrollBehavior = 'auto';
+                    updateAutoScrollUI();
+                    autoScrollRafId = requestAnimationFrame(autoScrollStep);
+                };
+
+                if (delayMs > 0) {
+                    autoScrollDelayTimer = setTimeout(begin, delayMs);
+                } else {
+                    begin();
+                }
+            }
+
+            // إيقاف التمرير التلقائي فوراً عند تدخل المستخدم يدوياً (لمس، عجلة الفأرة، أو لوحة المفاتيح)
+            function handleManualUserScroll(e) {
+                if (!isAutoScrolling && !autoScrollDelayTimer) return;
+                if (e.target && e.target.closest && (e.target.closest('#floating-controls') || e.target.closest('#open-invitation-btn'))) {
+                    return;
+                }
+                stopAutoScroll();
+            }
+
+            window.addEventListener('wheel', handleManualUserScroll, { passive: true });
+            window.addEventListener('touchstart', handleManualUserScroll, { passive: true });
+            window.addEventListener('keydown', (e) => {
+                if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Space', 'Home', 'End'].includes(e.code)) {
+                    handleManualUserScroll(e);
+                }
+            });
+            // إيقاف التمرير تلقائياً عند البدء بالكتابة في نموذج التهاني
+            document.addEventListener('focusin', (e) => {
+                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+                    stopAutoScroll();
+                }
+            });
+
+            if (autoScrollToggleBtn) {
+                autoScrollToggleBtn.addEventListener('click', () => {
+                    if (isAutoScrolling) {
+                        stopAutoScroll();
+                        showToast('تم إيقاف التمرير التلقائي');
+                    } else {
+                        startAutoScroll(0);
+                        showToast('تم تشغيل التمرير التلقائي');
+                    }
+                });
+            }
+
             function openInvitation() {
                 envelopeOverlay.classList.add('opened');
                 floatingControls.classList.remove('opacity-0', 'pointer-events-none');
@@ -963,11 +1093,14 @@
                 document.body.style.overflow = '';
                 startMusic();
                 triggerVisibleSections();
+                // بدء التمرير التلقائي الهادئ بعد ثانيتين من فتح الدعوة
+                startAutoScroll(2000);
             }
 
             openBtn.addEventListener('click', openInvitation);
 
             replayCoverBtn.addEventListener('click', () => {
+                stopAutoScroll();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 envelopeOverlay.classList.remove('opened');
                 document.body.style.overflow = 'hidden';
