@@ -739,13 +739,13 @@
             </div>
         </section>
 
-        <!-- 5. قسم تأكيد الحضور ودفتر التهاني للعروسين -->
+        <!-- 5. قسم دفتر التهاني والتبريكات للعروسين -->
         <section id="rsvp-section" class="mb-12 reveal">
             <div class="glass-burgundy rounded-3xl p-6 sm:p-8">
                 <div class="text-center mb-6">
                     <span class="text-gold-300 text-xs font-bold tracking-widest">✦ شاركونا الفرحة ✦</span>
                     <h3 class="font-ruqaa text-3xl sm:text-4xl text-parchment-50 mt-1">
-                        تأكيد الحضور ودفتر التهاني
+                        دفتر التهاني والتبريكات
                     </h3>
                     <p class="text-sm text-parchment-200/80 mt-2">
                         اكتب كلمة محبة ودعوة طيبة للعروسين ياسر وشهد
@@ -763,25 +763,6 @@
                                class="w-full rounded-2xl bg-burgundy-950/75 border border-gold-400/25 px-4 py-3 text-parchment-50 placeholder-parchment-200/40 focus:outline-none focus:border-gold-400 transition-colors">
                     </div>
 
-                    <!-- اختيار حالة الحضور -->
-                    <div>
-                        <span class="block text-sm font-bold text-parchment-100 mb-2">حالة الحضور</span>
-                        <div class="grid grid-cols-2 gap-3">
-                            <label class="cursor-pointer">
-                                <input type="radio" name="attendance" value="سأحضر بكل سرور" checked class="peer sr-only">
-                                <div class="rounded-2xl border border-gold-400/25 bg-burgundy-950/60 py-3 px-3 text-center text-xs sm:text-sm font-bold text-parchment-200 peer-checked:bg-gold-400/20 peer-checked:border-gold-400 peer-checked:text-gold-300 transition-all">
-                                    ✓ سأحضر بكل سرور
-                                </div>
-                            </label>
-                            <label class="cursor-pointer">
-                                <input type="radio" name="attendance" value="أعتذر مع أطيب التمنيات" class="peer sr-only">
-                                <div class="rounded-2xl border border-gold-400/25 bg-burgundy-950/60 py-3 px-3 text-center text-xs sm:text-sm font-bold text-parchment-200 peer-checked:bg-gold-400/20 peer-checked:border-gold-400 peer-checked:text-gold-300 transition-all">
-                                    ♡ أعتذر مع أطيب التمنيات
-                                </div>
-                            </label>
-                        </div>
-                    </div>
-
                     <div>
                         <label for="guest-message" class="block text-sm font-bold text-parchment-100 mb-1.5">
                             رسالة التهنئة للعروسين
@@ -794,7 +775,7 @@
                     <div class="flex flex-col sm:flex-row gap-3 pt-1">
                         <button type="submit"
                                 class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-l from-gold-600 via-gold-400 to-gold-500 text-burgundy-950 font-extrabold text-sm sm:text-base shadow-lg hover:brightness-105 active:scale-95 transition-all cursor-pointer">
-                            <span>إرسال التهنئة وتأكيد الحضور</span>
+                            <span>إرسال التهنئة</span>
                         </button>
 
                         <button id="whatsapp-wish-btn" type="button"
@@ -1332,7 +1313,7 @@
                 copyTextToClipboard(shareText + '\n' + shareUrl, 'تم نسخ تفاصيل ورابط الدعوة للمشاركة');
             });
 
-            // ===== 10. دفتر التهاني وتأكيد الحضور (مع الحفظ المحلي) =====
+            // ===== 10. دفتر التهاني والتبريكات (مع الحفظ المحلي) =====
             const STORAGE_KEY = 'yasser_shahd_wedding_wishes_v2';
             const wishesForm = document.getElementById('wishes-form');
             const guestNameInput = document.getElementById('guest-name');
@@ -1388,13 +1369,10 @@
                 wishesData.forEach((item) => {
                     const card = document.createElement('div');
                     card.className = 'rounded-2xl bg-burgundy-950/65 border border-gold-400/20 p-4 text-right';
-                    const isAttending = item.attendance && item.attendance.includes('سأحضر');
                     card.innerHTML = `
-                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center justify-between gap-2 mb-2">
                             <span class="font-bold text-parchment-50 text-sm sm:text-base">${escapeHtml(item.name)}</span>
-                            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${isAttending ? 'bg-gold-500/20 text-gold-300 border border-gold-400/30' : 'bg-parchment-200/10 text-parchment-200/80 border border-parchment-200/20'}">
-                                ${escapeHtml(item.attendance || 'تهنئة')}
-                            </span>
+                            <span class="text-gold-300 text-xs">♥</span>
                         </div>
                         <p class="text-sm text-parchment-200/90 leading-relaxed">${escapeHtml(item.message)}</p>
                     `;
@@ -1408,8 +1386,6 @@
                 e.preventDefault();
                 const name = guestNameInput.value.trim();
                 const message = guestMsgInput.value.trim();
-                const attendanceEl = document.querySelector('input[name="attendance"]:checked');
-                const attendance = attendanceEl ? attendanceEl.value : 'سأحضر بكل سرور';
 
                 if (!name || !message) {
                     showToast('يرجى كتابة الاسم ورسالة التهنئة');
@@ -1418,7 +1394,6 @@
 
                 wishesData.unshift({
                     name,
-                    attendance,
                     message,
                     date: 'الآن'
                 });
@@ -1432,11 +1407,9 @@
             whatsappWishBtn.addEventListener('click', () => {
                 const name = guestNameInput.value.trim();
                 const message = guestMsgInput.value.trim();
-                const attendanceEl = document.querySelector('input[name="attendance"]:checked');
-                const attendance = attendanceEl ? attendanceEl.value : 'سأحضر بكل سرور';
 
                 const composed = name && message
-                    ? `ألف مبارك للعروسين ياسر وشهد 💍✨\nمن: ${name}\nحالة الحضور: ${attendance}\nالتهنئة: ${message}`
+                    ? `ألف مبارك للعروسين ياسر وشهد 💍✨\nمن: ${name}\nالتهنئة: ${message}`
                     : `ألف مبارك لأفراح آل داود ودبابش بزفاف ياسر وشهد 💍✨\nبارك الله لهما وبارك عليهما وجمع بينهما في خير.`;
 
                 const waUrl = 'https://wa.me/?text=' + encodeURIComponent(composed);
