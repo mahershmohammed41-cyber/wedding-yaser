@@ -51,34 +51,30 @@
 
     <style>
         /* إعدادات عامة وخلفية مخملية عنابية مطابقة للتصميم المرفق */
-        html {
-            overflow-x: clip;
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100%;
         }
 
         body {
             font-family: 'Tajawal', sans-serif;
+            background-color: #2A0409;
+            color: #FAF7F2;
+        }
+
+        /* خلفية عنابية مخملية ثابتة ومتوافقة مع الجوال (تمنع تعطل التمرير في iOS وAndroid) */
+        .bg-velvet-fixed {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
             background-color: #2A0409;
             background-image:
                 radial-gradient(circle at 18% 15%, rgba(138, 22, 37, 0.45) 0%, transparent 45%),
                 radial-gradient(circle at 85% 30%, rgba(112, 16, 29, 0.4) 0%, transparent 50%),
                 radial-gradient(circle at 50% 85%, rgba(92, 12, 22, 0.5) 0%, transparent 55%),
                 linear-gradient(160deg, #3D070F 0%, #240307 55%, #1A0205 100%);
-            background-attachment: fixed;
-            color: #FAF7F2;
-            overflow-x: clip;
-        }
-
-        body {
-            font-family: 'Tajawal', sans-serif;
-            background-color: #2A0409;
-            background-image:
-                radial-gradient(circle at 18% 15%, rgba(138, 22, 37, 0.45) 0%, transparent 45%),
-                radial-gradient(circle at 85% 30%, rgba(112, 16, 29, 0.4) 0%, transparent 50%),
-                radial-gradient(circle at 50% 85%, rgba(92, 12, 22, 0.5) 0%, transparent 55%),
-                linear-gradient(160deg, #3D070F 0%, #240307 55%, #1A0205 100%);
-            background-attachment: fixed;
-            color: #FAF7F2;
-            overflow-x: hidden;
         }
 
         /* نسيج الورق اليدوي الفاخر للبطاقة الرئيسية */
@@ -221,17 +217,23 @@
 </head>
 <body class="antialiased selection:bg-gold-500/30 selection:text-parchment-50">
 
-    <!-- ملف الأغنية الخاص بالدعوة (يعمل تلقائياً مع song.mp3 أو song في نفس مجلد GitHub) -->
-    <audio id="wedding-song" loop preload="auto">
+    <!-- الخلفية العنابية المخملية الثابتة -->
+    <div class="bg-velvet-fixed" aria-hidden="true"></div>
+
+    <!-- ملف الأغنية الخاص بالدعوة (متوافق مع الآيفون وجميع الأجهزة في نفس مجلد GitHub) -->
+    <audio id="wedding-song" loop preload="auto" playsinline webkit-playsinline>
         <source src="song.mp3" type="audio/mpeg">
+        <source src="song.MP3" type="audio/mpeg">
         <source src="song.m4a" type="audio/mp4">
-        <source src="song.ogg" type="audio/ogg">
+        <source src="song.M4A" type="audio/mp4">
+        <source src="song.aac" type="audio/aac">
         <source src="song.wav" type="audio/wav">
+        <source src="song.ogg" type="audio/ogg">
         <source src="song" type="audio/mpeg">
     </audio>
 
     <!-- حاوية الجسيمات والبتلات المضيئة العائمة -->
-    <div id="particles-container" aria-hidden="true"></div>
+    <div id="particles-container" class="fixed inset-0 overflow-hidden pointer-events-none z-0" aria-hidden="true"></div>
 
     <!-- إشعار منبثق (Toast) بديل عن alert() -->
     <div id="toast-box" role="status" aria-live="polite"
@@ -248,7 +250,7 @@
          شاشة الترحيب وفتح الظرف المختوم بقلب الشمع الأحمر
     ========================================================= -->
     <div id="envelope-overlay"
-         class="fixed inset-0 z-40 flex flex-col items-center justify-center p-5 text-center overflow-hidden"
+         class="fixed inset-0 z-40 flex flex-col items-center justify-center p-5 text-center overflow-hidden touch-none overscroll-none"
          style="background: radial-gradient(circle at 50% 35%, #5C0C17 0%, #2B0409 65%, #160104 100%);">
 
         <!-- إطار زخرفي رقيق -->
@@ -389,6 +391,7 @@
     <!-- =========================================================
          المحتوى الرئيسي للدعوة الإلكترونية
     ========================================================= -->
+    <div class="w-full overflow-x-hidden relative z-10">
     <main id="main-content" class="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 pt-10 pb-16">
 
         <!-- 1. قسم البطاقة الرسمية المطابقة للتصميم المرفق -->
@@ -863,6 +866,7 @@
             </div>
         </footer>
     </main>
+    </div>
 
     <!-- =========================================================
          المنطق البرمجي والتفاعلي (JavaScript)
@@ -927,8 +931,10 @@
                 }
             }
 
-            // ===== 4. تشغيل المقطع الصوتي (song) تلقائياً عند فتح الدعوة =====
+            // ===== 4. تشغيل المقطع الصوتي (song) تلقائياً ومتوافقاً مع الآيفون (iOS Safari) =====
             let musicPlaying = false;
+            let userMutedMusic = false;
+            let iosAudioUnlockBound = false;
 
             function updateSoundIcon() {
                 if (musicPlaying) {
@@ -940,21 +946,58 @@
                 }
             }
 
-            async function startMusic() {
+            // محاولة تلقائية لتشغيل الصوت عند أول لمسة في حال قيّد الآيفون التشغيل أثناء تحميل الملف
+            function bindIOSAudioUnlock() {
+                if (iosAudioUnlockBound) return;
+                iosAudioUnlockBound = true;
+                const retryPlay = () => {
+                    if (!userMutedMusic && !musicPlaying && envelopeOverlay.classList.contains('opened')) {
+                        startMusic(true);
+                    }
+                    if (musicPlaying || userMutedMusic) {
+                        document.removeEventListener('touchstart', retryPlay);
+                        document.removeEventListener('click', retryPlay);
+                        iosAudioUnlockBound = false;
+                    }
+                };
+                document.addEventListener('touchstart', retryPlay, { passive: true });
+                document.addEventListener('click', retryPlay, { passive: true });
+            }
+
+            // استدعاء play() بشكل متزامن تماماً داخل ضغطة المستخدم لضمان اشتغال الصوت على iOS Safari
+            function startMusic(isRetry = false) {
                 if (!weddingSong) return;
+                userMutedMusic = false;
                 try {
+                    weddingSong.muted = false;
                     weddingSong.volume = 0.85;
-                    await weddingSong.play();
-                    musicPlaying = true;
-                    updateSoundIcon();
+                    const playPromise = weddingSong.play();
+                    if (playPromise !== undefined) {
+                        playPromise.then(() => {
+                            musicPlaying = true;
+                            updateSoundIcon();
+                        }).catch(() => {
+                            musicPlaying = false;
+                            updateSoundIcon();
+                            if (!isRetry) {
+                                try { weddingSong.load(); } catch (e) {}
+                                bindIOSAudioUnlock();
+                            }
+                        });
+                    } else {
+                        musicPlaying = true;
+                        updateSoundIcon();
+                    }
                 } catch (err) {
                     musicPlaying = false;
                     updateSoundIcon();
+                    bindIOSAudioUnlock();
                 }
             }
 
             function stopMusic() {
                 if (!weddingSong) return;
+                userMutedMusic = true;
                 try {
                     weddingSong.pause();
                     musicPlaying = false;
@@ -986,18 +1029,34 @@
                 }
             });
 
-            // ===== 5. فتح وإغلاق غلاف الدعوة (الظرف المختوم بالشمع) =====
-            // ===== 5أ. نظام التمرير التلقائي السلس مع دعم التمرير اليدوي =====
+            // ===== 5. نظام التمرير التلقائي البطيء والسلس مع دعم التمرير اليدوي =====
             let isAutoScrolling = false;
             let autoScrollRafId = null;
             let autoScrollDelayTimer = null;
             let lastScrollFrameTime = 0;
             let exactScrollY = 0;
             let lastAppliedScrollY = -1;
-            const AUTO_SCROLL_SPEED = 58; // بكسل في الثانية (حركة سلسة وواضحة ومريحة للقراءة)
+            let touchStartY = null;
+            const AUTO_SCROLL_SPEED = 28; // بكسل في الثانية (حركة بطيئة وهادئة ومريحة للقراءة)
 
-            function getScroller() {
-                return document.scrollingElement || document.documentElement || document.body;
+            function getCurrentScrollY() {
+                return window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
+            }
+
+            function getMaxScrollY() {
+                const docHeight = Math.max(
+                    document.documentElement.scrollHeight || 0,
+                    document.body.scrollHeight || 0
+                );
+                return Math.max(0, docHeight - window.innerHeight);
+            }
+
+            function setPageScrollY(y) {
+                window.scrollTo(0, y);
+                if (Math.abs(getCurrentScrollY() - y) > 2) {
+                    document.documentElement.scrollTop = y;
+                    document.body.scrollTop = y;
+                }
             }
 
             function updateAutoScrollUI() {
@@ -1029,19 +1088,16 @@
             function autoScrollStep(timestamp) {
                 if (!isAutoScrolling) return;
 
-                const scroller = getScroller();
-                const currentY = scroller.scrollTop || window.scrollY || 0;
-
                 if (!lastScrollFrameTime) {
                     lastScrollFrameTime = timestamp;
-                    exactScrollY = currentY;
-                    lastAppliedScrollY = Math.round(currentY);
+                    exactScrollY = getCurrentScrollY();
+                    lastAppliedScrollY = Math.round(exactScrollY);
                 }
 
                 const deltaSeconds = Math.min((timestamp - lastScrollFrameTime) / 1000, 0.1);
                 lastScrollFrameTime = timestamp;
 
-                const maxScrollY = Math.max(scroller.scrollHeight, document.body.scrollHeight) - window.innerHeight;
+                const maxScrollY = getMaxScrollY();
                 if (maxScrollY <= 0 || exactScrollY >= maxScrollY - 2) {
                     stopAutoScroll();
                     return;
@@ -1051,8 +1107,7 @@
                 const nextY = Math.round(exactScrollY);
 
                 if (nextY !== lastAppliedScrollY) {
-                    scroller.scrollTop = nextY;
-                    window.scrollTo(0, nextY);
+                    setPageScrollY(nextY);
                     lastAppliedScrollY = nextY;
                 }
 
@@ -1062,19 +1117,18 @@
             function startAutoScroll(delayMs = 0) {
                 stopAutoScroll();
                 const begin = () => {
-                    const scroller = getScroller();
-                    const maxScrollY = Math.max(scroller.scrollHeight, document.body.scrollHeight) - window.innerHeight;
-                    const currentY = scroller.scrollTop || window.scrollY || 0;
+                    autoScrollDelayTimer = null;
+                    const maxScrollY = getMaxScrollY();
+                    const currentY = getCurrentScrollY();
 
                     // إذا كان المستخدم في أسفل الصفحة وضغط زر التشغيل، يعود لأعلى الصفحة ليبدأ التمرير
                     if (maxScrollY > 0 && currentY >= maxScrollY - 10) {
-                        scroller.scrollTop = 0;
-                        window.scrollTo(0, 0);
+                        setPageScrollY(0);
                     }
 
                     isAutoScrolling = true;
                     lastScrollFrameTime = 0;
-                    exactScrollY = scroller.scrollTop || window.scrollY || 0;
+                    exactScrollY = getCurrentScrollY();
                     lastAppliedScrollY = Math.round(exactScrollY);
                     updateAutoScrollUI();
                     autoScrollRafId = requestAnimationFrame(autoScrollStep);
@@ -1087,32 +1141,52 @@
                 }
             }
 
-            // إيقاف التمرير التلقائي فوراً عند السحب أو التمرير اليدوي فقط (دون إلغائه عند لمسة عابرة)
-            function handleManualUserScroll(e) {
-                if (!isAutoScrolling && !autoScrollDelayTimer) return;
-                if (e.target && e.target.closest && (e.target.closest('#floating-controls') || e.target.closest('#open-invitation-btn'))) {
-                    return;
+            // إيقاف التمرير التلقائي فور قيام المستخدم بالتمرير اليدوي
+            window.addEventListener('wheel', () => {
+                if (isAutoScrolling || autoScrollDelayTimer) {
+                    stopAutoScroll();
                 }
-                stopAutoScroll();
-            }
+            }, { passive: true });
 
-            window.addEventListener('wheel', handleManualUserScroll, { passive: true });
-            window.addEventListener('touchmove', handleManualUserScroll, { passive: true });
+            window.addEventListener('touchstart', (e) => {
+                if (e.touches && e.touches.length > 0) {
+                    touchStartY = e.touches[0].clientY;
+                }
+            }, { passive: true });
+
+            window.addEventListener('touchmove', (e) => {
+                if ((isAutoScrolling || autoScrollDelayTimer) && touchStartY !== null && e.touches && e.touches.length > 0) {
+                    const deltaY = Math.abs(e.touches[0].clientY - touchStartY);
+                    if (deltaY > 18) {
+                        stopAutoScroll();
+                    }
+                }
+            }, { passive: true });
+
+            window.addEventListener('touchend', () => {
+                touchStartY = null;
+            }, { passive: true });
+
+            window.addEventListener('touchcancel', () => {
+                touchStartY = null;
+            }, { passive: true });
+
             window.addEventListener('keydown', (e) => {
-                if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Space', 'Home', 'End'].includes(e.code)) {
-                    handleManualUserScroll(e);
+                const scrollKeys = ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Space', 'Home', 'End'];
+                if ((isAutoScrolling || autoScrollDelayTimer) && scrollKeys.includes(e.code)) {
+                    stopAutoScroll();
                 }
             });
-            // إيقاف التمرير تلقائياً عند البدء بالكتابة في نموذج التهاني
+
             document.addEventListener('focusin', (e) => {
-                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+                if ((isAutoScrolling || autoScrollDelayTimer) && e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
                     stopAutoScroll();
                 }
             });
 
             if (autoScrollToggleBtn) {
                 autoScrollToggleBtn.addEventListener('click', () => {
-                    if (isAutoScrolling) {
+                    if (isAutoScrolling || autoScrollDelayTimer) {
                         stopAutoScroll();
                         showToast('تم إيقاف التمرير التلقائي');
                     } else {
@@ -1122,29 +1196,26 @@
                 });
             }
 
+            // ===== 5ب. فتح وإغلاق غلاف الدعوة (الظرف المختوم بالشمع) =====
             function openInvitation() {
+                // تشغيل الصوت كأول خطوة مباشرة داخل ضغطة الزر لضمان موافقة متصفح الآيفون
+                startMusic();
+                setPageScrollY(0);
                 envelopeOverlay.classList.add('opened');
                 floatingControls.classList.remove('opacity-0', 'pointer-events-none');
                 floatingControls.classList.add('opacity-100');
-                document.documentElement.style.overflowY = '';
-                document.body.style.overflow = '';
-                startMusic();
                 triggerVisibleSections();
-                // بدء التمرير التلقائي السلس مباشرة بعد فتح الغلاف (0.8 ثانية)
-                startAutoScroll(800);
+                // بدء التمرير التلقائي البطيء بعد فتح الغلاف
+                startAutoScroll(650);
             }
 
             openBtn.addEventListener('click', openInvitation);
 
             replayCoverBtn.addEventListener('click', () => {
                 stopAutoScroll();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                setPageScrollY(0);
                 envelopeOverlay.classList.remove('opened');
-                document.body.style.overflow = 'hidden';
             });
-
-            // منع التمرير أثناء ظهور الغلاف الابتدائي
-            document.body.style.overflow = 'hidden';
 
             // ===== 6. جسيمات إضاءة وقلوب دقيقة عائمة في الخلفية =====
             function createFloatingParticles() {
