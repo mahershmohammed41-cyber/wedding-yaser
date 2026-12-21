@@ -773,9 +773,9 @@
                     </div>
 
                     <div class="flex flex-col sm:flex-row gap-3 pt-1">
-                        <button type="submit"
-                                class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-l from-gold-600 via-gold-400 to-gold-500 text-burgundy-950 font-extrabold text-sm sm:text-base shadow-lg hover:brightness-105 active:scale-95 transition-all cursor-pointer">
-                            <span>إرسال التهنئة</span>
+                        <button id="submit-wish-btn" type="submit"
+                                class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-l from-gold-600 via-gold-400 to-gold-500 text-burgundy-950 font-extrabold text-sm sm:text-base shadow-lg hover:brightness-105 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                            <span id="submit-wish-text">إرسال التهنئة</span>
                         </button>
 
                         <button id="whatsapp-wish-btn" type="button"
@@ -1313,18 +1313,26 @@
                 copyTextToClipboard(shareText + '\n' + shareUrl, 'تم نسخ تفاصيل ورابط الدعوة للمشاركة');
             });
 
-            // ===== 10. دفتر التهاني والتبريكات (مع الحفظ المحلي) =====
+            // ===== 10. دفتر التهاني والتبريكات (مربوط بـ Google Sheets ليظهر لكل الضيوف) =====
+            const GOOGLE_SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbwW-LFOfbeJeWh2j3hVsKsvZM368vzXjDwWsbvuhXy_HWzmobbJzN_P3UItvtZCWSFb/exec';
+
             const STORAGE_KEY = 'yasser_shahd_wedding_wishes_v2';
             const wishesForm = document.getElementById('wishes-form');
             const guestNameInput = document.getElementById('guest-name');
             const guestMsgInput = document.getElementById('guest-message');
+            const submitWishBtn = document.getElementById('submit-wish-btn');
+            const submitWishText = document.getElementById('submit-wish-text');
             const wishesList = document.getElementById('wishes-list');
             const wishesCount = document.getElementById('wishes-count');
             const whatsappWishBtn = document.getElementById('whatsapp-wish-btn');
 
-            const defaultWishes = [];
+            let wishesData = [];
 
-            function loadWishes() {
+            function isCloudWishesEnabled() {
+                return typeof GOOGLE_SHEET_API_URL === 'string' && GOOGLE_SHEET_API_URL.trim().startsWith('http');
+            }
+
+            function loadLocalWishes() {
                 try {
                     const saved = localStorage.getItem(STORAGE_KEY);
                     if (saved) {
@@ -1334,10 +1342,10 @@
                 } catch (err) {
                     // استخدام القائمة الفارغة في حال تعذر الوصول لـ localStorage
                 }
-                return defaultWishes;
+                return [];
             }
 
-            function saveWishes(wishes) {
+            function saveLocalWishes(wishes) {
                 try {
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(wishes));
                 } catch (err) {
@@ -1351,7 +1359,14 @@
                 return div.innerHTML;
             }
 
-            let wishesData = loadWishes();
+            function renderWishesLoading() {
+                if (!wishesList) return;
+                wishesList.innerHTML = `
+                    <div class="rounded-2xl bg-burgundy-950/45 border border-gold-400/20 p-6 text-center text-sm text-parchment-200/75">
+                        جاري تحميل التهاني...
+                    </div>
+                `;
+            }
 
             function renderWishes() {
                 if (!wishesList || !wishesCount) return;
@@ -1380,9 +1395,37 @@
                 });
             }
 
-            renderWishes();
+            async function fetchCloudWishes() {
+                if (!isCloudWishesEnabled()) {
+                    wishesData = loadLocalWishes();
+                    renderWishes();
+                    return;
+                }
 
-            wishesForm.addEventListener('submit', (e) => {
+                renderWishesLoading();
+                try {
+                    const separator = GOOGLE_SHEET_API_URL.includes('?') ? '&' : '?';
+                    const response = await fetch(GOOGLE_SHEET_API_URL + separator + 't=' + Date.now(), {
+                        method: 'GET',
+                        cache: 'no-store'
+                    });
+                    if (!response.ok) throw new Error('Network response failed');
+                    const data = await response.json();
+                    if (data && Array.isArray(data.wishes)) {
+                        wishesData = data.wishes;
+                        saveLocalWishes(wishesData);
+                    } else {
+                        wishesData = loadLocalWishes();
+                    }
+                } catch (err) {
+                    wishesData = loadLocalWishes();
+                }
+                renderWishes();
+            }
+
+            fetchCloudWishes();
+
+            wishesForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const name = guestNameInput.value.trim();
                 const message = guestMsgInput.value.trim();
@@ -1392,16 +1435,50 @@
                     return;
                 }
 
-                wishesData.unshift({
-                    name,
-                    message,
-                    date: 'الآن'
-                });
+                const newWish = { name, message, date: 'الآن' };
 
-                saveWishes(wishesData);
-                renderWishes();
-                wishesForm.reset();
-                showToast('شكراً لك! تمت إضافة تهنئتك للعروسين بكل محبة');
+                // في حال لم يتم وضع رابط Google Sheets بعد، يُحفظ محلياً مؤقتاً
+                if (!isCloudWishesEnabled()) {
+                    wishesData.unshift(newWish);
+                    saveLocalWishes(wishesData);
+                    renderWishes();
+                    wishesForm.reset();
+                    showToast('شكراً لك! تمت إضافة تهنئتك للعروسين بكل محبة');
+                    return;
+                }
+
+                // الإرسال والحفظ الدائم في Google Sheets
+                if (submitWishBtn) submitWishBtn.disabled = true;
+                if (submitWishText) submitWishText.textContent = 'جاري إرسال التهنئة...';
+
+                try {
+                    try {
+                        await fetch(GOOGLE_SHEET_API_URL, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ name, message })
+                        });
+                    } catch (corsErr) {
+                        // محاولة احتياطية متوافقة مع جميع متصفحات الجوال (مثل متصفح واتساب)
+                        await fetch(GOOGLE_SHEET_API_URL, {
+                            method: 'POST',
+                            mode: 'no-cors',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ name, message })
+                        });
+                    }
+
+                    wishesData.unshift(newWish);
+                    saveLocalWishes(wishesData);
+                    renderWishes();
+                    wishesForm.reset();
+                    showToast('شكراً لك! تم حفظ تهنئتك وستظهر لجميع الضيوف 🤍');
+                } catch (err) {
+                    showToast('تعذر إرسال التهنئة الآن، تأكد من الاتصال بالإنترنت وحاول مجدداً');
+                } finally {
+                    if (submitWishBtn) submitWishBtn.disabled = false;
+                    if (submitWishText) submitWishText.textContent = 'إرسال التهنئة';
+                }
             });
 
             whatsappWishBtn.addEventListener('click', () => {
