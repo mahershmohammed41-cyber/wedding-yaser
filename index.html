@@ -1314,7 +1314,7 @@
             });
 
             // ===== 10. دفتر التهاني والتبريكات (مربوط بـ Google Sheets ليظهر لكل الضيوف) =====
-            const GOOGLE_SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbwW-LFOfbeJeWh2j3hVsKsvZM368vzXjDwWsbvuhXy_HWzmobbJzN_P3UItvtZCWSFb/exec';
+            const GOOGLE_SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbweQbQcwqRyx08x3_bzDMdkHsQsrPylz3YYz3PGAzwegaQQbGWPmyckF3g1mVlIseLm/exec';
 
             const STORAGE_KEY = 'yasser_shahd_wedding_wishes_v2';
             const wishesForm = document.getElementById('wishes-form');
@@ -1407,7 +1407,8 @@
                     const separator = GOOGLE_SHEET_API_URL.includes('?') ? '&' : '?';
                     const response = await fetch(GOOGLE_SHEET_API_URL + separator + 't=' + Date.now(), {
                         method: 'GET',
-                        cache: 'no-store'
+                        cache: 'no-store',
+                        redirect: 'follow'
                     });
                     if (!response.ok) throw new Error('Network response failed');
                     const data = await response.json();
@@ -1452,12 +1453,26 @@
                 if (submitWishText) submitWishText.textContent = 'جاري إرسال التهنئة...';
 
                 try {
+                    let savedRemotely = true;
                     try {
-                        await fetch(GOOGLE_SHEET_API_URL, {
+                        const res = await fetch(GOOGLE_SHEET_API_URL, {
                             method: 'POST',
+                            redirect: 'follow',
                             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                             body: JSON.stringify({ name, message })
                         });
+                        if (res.ok) {
+                            try {
+                                const result = await res.json();
+                                if (result && result.status === 'error') {
+                                    savedRemotely = false;
+                                }
+                            } catch (parseErr) {
+                                // تم الإرسال بنجاح دون قراءة نص الرد
+                            }
+                        } else {
+                            savedRemotely = false;
+                        }
                     } catch (corsErr) {
                         // محاولة احتياطية متوافقة مع جميع متصفحات الجوال (مثل متصفح واتساب)
                         await fetch(GOOGLE_SHEET_API_URL, {
@@ -1468,13 +1483,17 @@
                         });
                     }
 
+                    if (!savedRemotely) {
+                        throw new Error('Sheet returned error');
+                    }
+
                     wishesData.unshift(newWish);
                     saveLocalWishes(wishesData);
                     renderWishes();
                     wishesForm.reset();
                     showToast('شكراً لك! تم حفظ تهنئتك وستظهر لجميع الضيوف 🤍');
                 } catch (err) {
-                    showToast('تعذر إرسال التهنئة الآن، تأكد من الاتصال بالإنترنت وحاول مجدداً');
+                    showToast('تعذر حفظ التهنئة الآن، تأكد من الاتصال بالإنترنت وإعدادات النشر وحاول مجدداً');
                 } finally {
                     if (submitWishBtn) submitWishBtn.disabled = false;
                     if (submitWishText) submitWishText.textContent = 'إرسال التهنئة';
